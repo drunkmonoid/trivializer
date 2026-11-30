@@ -52,6 +52,15 @@ Read these next:
 3. `complementing` stores every bijection onto the complement. The square of each one for the path is an automorphism. `edgeHalves` tags the edges of a graph and of its complement and matches them with the potential edges. `edgeOrbits` stores the orbits of those potential edges under a complementing bijection. `mapOrbit` is the orbit of one vertex under that bijection.
 4. The path's complement passes, and its deck matches. A three-vertex piece of the path fails. Each isolated vertex passes while the two-vertex graph fails. On five vertices the five-cycle and the bull pass and differ. The path on five vertices fails.
 
+A homomorphism is a map of vertices that sends every edge to an edge. An isomorphism is a bijective homomorphism whose inverse is also a homomorphism. A coloring is a homomorphism into a complete graph.
+
+Read these next:
+
+1. `tryHomomorphism` accepts a map when every edge lands on an edge. The identity of the path on three vertices passes. A collapsed edge fails, and so does a map onto a missing edge. The composite of two homomorphisms is a homomorphism. `homomorphisms` stores every such map. The isomorphisms are the bijective ones whose inverse is a homomorphism.
+2. `image` stores the image of the vertices and the images of the edges. Those sit inside the target. `endomorphisms` are the homomorphisms from a graph to itself. The automorphisms are the bijective ones. A retraction fixes every vertex of its image. The triangle and a single edge have no other endomorphisms. The path does.
+3. `complete` stores every 2-subset as an edge. The path has two homomorphisms into the complete graph on two vertices, and none into one vertex. The triangle has none into that edge, and its homomorphisms to itself are the bijections. Every map out of an empty graph is a homomorphism. None run from the path into an empty graph.
+4. The identity of the path does not land in the complement. Both edges of a folded path land on one edge. The image of a walk is a walk. Neighbors map into neighbors. On four vertices every homomorphism from the star to the path identifies two leaves, and the path does map into the star.
+
 ## Run
 
 This project targets Scala 3.9. Install [Scala CLI](https://scala-cli.virtuslab.org/), then from this directory:
@@ -64,7 +73,7 @@ Exit code 0 means every invariant above holds. Exit code 1 means one of them doe
 
 ## Next
 
-Homomorphisms. A map of vertices that sends every edge to an edge. An isomorphism is a bijective homomorphism whose inverse is also a homomorphism.
+The categorical product of two graphs. The vertices are pairs. Two pairs form an edge when both components are edges. The two projections are homomorphisms, and a pair of homomorphisms into the factors is a homomorphism into the product.
 
 ## License
 

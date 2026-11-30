@@ -34,6 +34,11 @@ package trivializer
   def graphOn(vertices: FiniteSet.Set[Int], edges: FiniteSet.Set[Int]*): Graph.Graph[Int] =
     Graph.tryOf(vertices, edges.foldLeft(FiniteSet.empty[FiniteSet.Set[Int]])(_.insert(_))).get
 
+  def mapOf(pairs: (Int, Int)*): Function.Function[Int, Int] =
+    Function.tryOfRelation(
+      Relation.ofPairs(pairs.foldLeft(FiniteSet.empty[(Int, Int)])((acc, pair) => acc.insert(pair)))
+    ).get
+
   val results = List(
     check("stored elements", elements == List(0, 1, 2)),
     check("membership", stored.contains(1) && !stored.contains(3)),
@@ -1689,6 +1694,291 @@ package trivializer
         census.toList.forall { graph =>
           census.contains(Graph.canonical(Graph.complement(graph)))
         }
+      }
+    ),
+    check(
+      "homomorphism", {
+        val path = graphOn(stored, edge(0, 1), edge(1, 2))
+        val collapse = mapOf((0, 0), (1, 0), (2, 2))
+        Graph.tryHomomorphism(Function.identity(stored), path, path).isDefined
+          && Graph.tryHomomorphism(collapse, path, path).isEmpty
+      }
+    ),
+    check(
+      "homomorphism-miss", {
+        val path = graphOn(stored, edge(0, 1), edge(1, 2))
+        val oneEdge = graphOn(stored, edge(0, 1))
+        Graph.tryHomomorphism(Function.identity(stored), path, oneEdge).isEmpty
+      }
+    ),
+    check(
+      "homomorphism-identity", {
+        val path = graphOn(stored, edge(0, 1), edge(1, 2))
+        val empty = graphOn(stored)
+        Graph.tryHomomorphism(Function.identity(stored), path, path).isDefined
+          && Graph.tryHomomorphism(Function.identity(stored), empty, empty).isDefined
+      }
+    ),
+    check(
+      "homomorphism-compose", {
+        val path = graphOn(stored, edge(0, 1), edge(1, 2))
+        val two = FiniteSet.empty[Int].insert(0).insert(1)
+        val edgeGraph = graphOn(two, edge(0, 1))
+        val triangle = graphOn(stored, edge(0, 1), edge(1, 2), edge(0, 2))
+        val fold = mapOf((0, 0), (1, 1), (2, 0))
+        val include = mapOf((0, 0), (1, 1))
+        val composite = include.compose(fold).get
+        Graph.tryHomomorphism(fold, path, edgeGraph).isDefined
+          && Graph.tryHomomorphism(include, edgeGraph, triangle).isDefined
+          && Graph.tryHomomorphism(composite, path, triangle).isDefined
+      }
+    ),
+    check(
+      "homomorphisms", {
+        val path = graphOn(stored, edge(0, 1), edge(1, 2))
+        val family = Graph.homomorphisms(path, path)
+        val reversal = mapOf((0, 2), (1, 1), (2, 0))
+        family.contains(Function.identity(stored))
+          && family.contains(reversal)
+          && Enumeration.count(family) == family.toList.length
+      }
+    ),
+    check(
+      "homomorphism-iso", {
+        val path = graphOn(stored, edge(0, 1), edge(1, 2))
+        def swapped(mapping: Function.Function[Int, Int]): Function.Function[Int, Int] =
+          val pairs = Relation.pairs(Function.relation(mapping)).toList.foldLeft(FiniteSet.empty[(Int, Int)]) {
+            (acc, pair) => acc.insert((pair._2, pair._1))
+          }
+          Function.tryOfRelation(Relation.ofPairs(pairs)).get
+        val selected = Graph.homomorphisms(path, path).filter { mapping =>
+          mapping.isBijective(stored, stored)
+            && Graph.tryHomomorphism(swapped(mapping), path, path).isDefined
+        }
+        selected.equal(Graph.isomorphisms(path, path))
+          && Enumeration.count(selected) == selected.toList.length
+      }
+    ),
+    check(
+      "homomorphism-bijection", {
+        val path = graphOn(stored, edge(0, 1), edge(1, 2))
+        val swap = mapOf((0, 1), (1, 0), (2, 2))
+        swap.isBijective(stored, stored) && Graph.tryHomomorphism(swap, path, path).isEmpty
+      }
+    ),
+    check(
+      "homomorphism-target", {
+        val path = graphOn(stored, edge(0, 1), edge(1, 2))
+        val triangle = graphOn(stored, edge(0, 1), edge(1, 2), edge(0, 2))
+        val oneEdge = graphOn(stored, edge(0, 1))
+        val identity = Function.identity(stored)
+        Graph.tryHomomorphism(identity, path, triangle).isDefined
+          && Graph.tryHomomorphism(identity, path, oneEdge).isEmpty
+      }
+    ),
+    check(
+      "homomorphism-image", {
+        val path = graphOn(stored, edge(0, 1), edge(1, 2))
+        val two = FiniteSet.empty[Int].insert(0).insert(1)
+        val edgeGraph = graphOn(two, edge(0, 1))
+        val triangle = graphOn(stored, edge(0, 1), edge(1, 2), edge(0, 2))
+        val fold = mapOf((0, 0), (1, 1), (2, 0))
+        val folded = Graph.image(fold, path, edgeGraph).get
+        val included = Graph.image(Function.identity(stored), path, triangle).get
+        folded.vertices.equal(two)
+          && folded.edges.equal(FiniteSet.singleton(edge(0, 1)))
+          && included.edges.equal(path.edges)
+          && !included.edges.contains(edge(0, 2))
+      }
+    ),
+    check(
+      "homomorphism-subgraph", {
+        val path = graphOn(stored, edge(0, 1), edge(1, 2))
+        val triangle = graphOn(stored, edge(0, 1), edge(1, 2), edge(0, 2))
+        val included = Graph.image(Function.identity(stored), path, triangle).get
+        included.vertices.isSubset(triangle.vertices)
+          && included.edges.isSubset(triangle.edges)
+          && !included.edges.equal(triangle.edges)
+      }
+    ),
+    check(
+      "endomorphisms", {
+        val path = graphOn(stored, edge(0, 1), edge(1, 2))
+        val family = Graph.endomorphisms(path)
+        val reversal = mapOf((0, 2), (1, 1), (2, 0))
+        family.contains(Function.identity(stored))
+          && family.contains(reversal)
+          && Enumeration.count(family) == family.toList.length
+      }
+    ),
+    check(
+      "endomorphism-auto", {
+        val path = graphOn(stored, edge(0, 1), edge(1, 2))
+        val bijective = Graph.endomorphisms(path).filter(_.isBijective(stored, stored))
+        bijective.equal(Graph.automorphisms(path))
+      }
+    ),
+    check(
+      "endomorphism-isolated", {
+        val graph = graphOn(stored, edge(0, 1))
+        val move = mapOf((0, 0), (1, 1), (2, 0))
+        Graph.tryHomomorphism(move, graph, graph).isDefined && !move.isBijective(stored, stored)
+      }
+    ),
+    check(
+      "retraction", {
+        val graph = graphOn(stored, edge(0, 1))
+        val path = graphOn(stored, edge(0, 1), edge(1, 2))
+        val move = mapOf((0, 0), (1, 1), (2, 0))
+        val reversal = mapOf((0, 2), (1, 1), (2, 0))
+        Graph.isRetraction(move, graph)
+          && Graph.endomorphisms(path).contains(reversal)
+          && !Graph.isRetraction(reversal, path)
+      }
+    ),
+    check(
+      "endomorphism-triangle", {
+        val triangle = Graph.complete(stored)
+        Graph.endomorphisms(triangle).equal(Graph.automorphisms(triangle))
+          && Graph.automorphisms(triangle).equal(Enumeration.bijections(stored, stored))
+      }
+    ),
+    check(
+      "endomorphism-edge", {
+        val two = FiniteSet.empty[Int].insert(0).insert(1)
+        val edgeGraph = graphOn(two, edge(0, 1))
+        Graph.endomorphisms(edgeGraph).equal(Graph.automorphisms(edgeGraph))
+      }
+    ),
+    check(
+      "endomorphism-path", {
+        val path = graphOn(stored, edge(0, 1), edge(1, 2))
+        val fold = mapOf((0, 0), (1, 1), (2, 0))
+        Graph.automorphisms(path).isSubset(Graph.endomorphisms(path))
+          && Graph.endomorphisms(path).contains(fold)
+          && !Graph.automorphisms(path).contains(fold)
+      }
+    ),
+    check(
+      "complete", {
+        val triangle = graphOn(stored, edge(0, 1), edge(1, 2), edge(0, 2))
+        val built = Graph.complete(stored)
+        built.vertices.equal(triangle.vertices)
+          && built.edges.equal(triangle.edges)
+          && Graph.complement(built).edges.toList.isEmpty
+      }
+    ),
+    check(
+      "coloring", {
+        val path = graphOn(stored, edge(0, 1), edge(1, 2))
+        val colors = FiniteSet.empty[Int].insert(0).insert(1)
+        val coloring = mapOf((0, 0), (1, 1), (2, 0))
+        Graph.tryHomomorphism(coloring, path, Graph.complete(colors)).isDefined
+      }
+    ),
+    check(
+      "colorings", {
+        val path = graphOn(stored, edge(0, 1), edge(1, 2))
+        val colors = FiniteSet.empty[Int].insert(0).insert(1)
+        val coloring = mapOf((0, 0), (1, 1), (2, 0))
+        val other = mapOf((0, 1), (1, 0), (2, 1))
+        val constant = mapOf((0, 0), (1, 0), (2, 0))
+        val family = Graph.homomorphisms(path, Graph.complete(colors))
+        val expected = FiniteSet.empty[Function.Function[Int, Int]].insert(coloring).insert(other)
+        family.equal(expected)
+          && !family.contains(constant)
+          && Enumeration.count(family) == family.toList.length
+      }
+    ),
+    check(
+      "coloring-empty", {
+        val path = graphOn(stored, edge(0, 1), edge(1, 2))
+        val triangle = Graph.complete(stored)
+        val one = FiniteSet.singleton(0)
+        val two = FiniteSet.empty[Int].insert(0).insert(1)
+        val fromPath = Graph.homomorphisms(path, Graph.complete(one))
+        val fromTriangle = Graph.homomorphisms(triangle, Graph.complete(two))
+        fromPath.toList.isEmpty
+          && Enumeration.count(fromPath) == fromPath.toList.length
+          && fromTriangle.toList.isEmpty
+          && Enumeration.count(fromTriangle) == fromTriangle.toList.length
+      }
+    ),
+    check(
+      "coloring-triangle", {
+        val triangle = Graph.complete(stored)
+        Graph.homomorphisms(triangle, triangle).equal(Enumeration.bijections(stored, stored))
+      }
+    ),
+    check(
+      "homomorphism-empty", {
+        val path = graphOn(stored, edge(0, 1), edge(1, 2))
+        val empty = graphOn(stored)
+        val family = Graph.homomorphisms(empty, path)
+        family.equal(Enumeration.functions(stored, stored))
+          && Enumeration.count(family) == family.toList.length
+      }
+    ),
+    check(
+      "homomorphism-nowhere", {
+        val path = graphOn(stored, edge(0, 1), edge(1, 2))
+        val empty = graphOn(stored)
+        val family = Graph.homomorphisms(path, empty)
+        family.toList.isEmpty && Enumeration.count(family) == family.toList.length
+      }
+    ),
+    check(
+      "homomorphism-complement", {
+        val path = graphOn(stored, edge(0, 1), edge(1, 2))
+        val identity = Function.identity(stored)
+        Graph.tryHomomorphism(identity, path, path).isDefined
+          && Graph.tryHomomorphism(identity, path, Graph.complement(path)).isEmpty
+      }
+    ),
+    check(
+      "edge-preimage", {
+        val path = graphOn(stored, edge(0, 1), edge(1, 2))
+        val fold = mapOf((0, 0), (1, 1), (2, 0))
+        Graph.edgePreimage(path, fold, edge(0, 1)).equal(path.edges)
+      }
+    ),
+    check(
+      "homomorphism-walk", {
+        val path = graphOn(stored, edge(0, 1), edge(1, 2))
+        val fold = mapOf((0, 0), (1, 1), (2, 0))
+        val image = List(0, 1, 2).foldRight(Sequence.empty[Int])((vertex, acc) => Sequence.cons(fold(vertex).get, acc))
+        image.toList == List(0, 1, 0) && path.tryWalk(image).isDefined
+      }
+    ),
+    check(
+      "homomorphism-neighbors", {
+        val path = graphOn(stored, edge(0, 1), edge(1, 2))
+        val fold = mapOf((0, 0), (1, 1), (2, 0))
+        def neighborsInto(vertex: Int): Boolean =
+          val images = path.neighbors(vertex).get.toList.foldLeft(FiniteSet.empty[Int]) { (acc, neighbor) =>
+            acc.insert(fold(neighbor).get)
+          }
+          images.isSubset(path.neighbors(fold(vertex).get).get)
+        neighborsInto(1) && neighborsInto(0)
+      }
+    ),
+    check(
+      "homomorphism-star", {
+        val four = stored.insert(3)
+        val star = graphOn(four, edge(0, 1), edge(0, 2), edge(0, 3))
+        val path = graphOn(four, edge(0, 1), edge(1, 2), edge(2, 3))
+        val into = mapOf((0, 1), (1, 0), (2, 2), (3, 0))
+        val collapse = mapOf((0, 1), (1, 0), (2, 0), (3, 2))
+        val leaves = FiniteSet.empty[Int].insert(1).insert(2).insert(3)
+        val fromStar = Graph.homomorphisms(star, path)
+        val collapses = fromStar.toList.forall { mapping =>
+          val images = leaves.toList.foldLeft(FiniteSet.empty[Int])((acc, leaf) => acc.insert(mapping(leaf).get))
+          images.cardinality < leaves.cardinality
+        }
+        fromStar.contains(collapse)
+          && collapses
+          && Enumeration.count(fromStar) == fromStar.toList.length
+          && Graph.homomorphisms(path, star).contains(into)
       }
     )
   )

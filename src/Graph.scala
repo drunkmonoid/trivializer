@@ -392,3 +392,72 @@ object Graph:
           case Some(tree) => acc.insert(tree)
           case None       => acc
       }
+
+  def tryHomomorphism[A: Ordering](
+      mapping: Function.Function[A, A],
+      source: Graph[A],
+      target: Graph[A]
+  ): Option[Function.Function[A, A]] =
+    def imageOf(set: FiniteSet.Set[A]): Option[FiniteSet.Set[A]] =
+      set.toList.foldLeft(Option(FiniteSet.empty[A])) { (acc, vertex) =>
+        acc match
+          case None => None
+          case Some(images) =>
+            mapping(vertex) match
+              case Some(image) => Some(images.insert(image))
+              case None        => None
+      }
+
+    val verticesLand = imageOf(source.vertices) match
+      case Some(images) => images.isSubset(target.vertices)
+      case None         => false
+    val edgesLand = source.edges.toList.forall { edge =>
+      imageOf(edge) match
+        case Some(image) => image.cardinality == 2 && target.edges.contains(image)
+        case None        => false
+    }
+    if verticesLand && edgesLand then Some(mapping) else None
+
+  def homomorphisms[A: Ordering](
+      source: Graph[A],
+      target: Graph[A]
+  ): FiniteSet.Set[Function.Function[A, A]] =
+    Enumeration.functions(source.vertices, target.vertices).filter { mapping =>
+      tryHomomorphism(mapping, source, target).isDefined
+    }
+
+  def image[A: Ordering](
+      mapping: Function.Function[A, A],
+      source: Graph[A],
+      target: Graph[A]
+  ): Option[Graph[A]] =
+    tryHomomorphism(mapping, source, target).flatMap(accepted => relabel(source, accepted))
+
+  def endomorphisms[A: Ordering](graph: Graph[A]): FiniteSet.Set[Function.Function[A, A]] =
+    homomorphisms(graph, graph)
+
+  def isRetraction[A: Ordering](mapping: Function.Function[A, A], graph: Graph[A]): Boolean =
+    tryHomomorphism(mapping, graph, graph) match
+      case None => false
+      case Some(_) =>
+        val images = graph.vertices.toList.foldLeft(FiniteSet.empty[A]) { (acc, vertex) =>
+          acc.insert(mapping(vertex).get)
+        }
+        images.toList.forall(vertex => mapping(vertex).contains(vertex))
+
+  def complete[A: Ordering](vertices: FiniteSet.Set[A]): Graph[A] =
+    tryOf(vertices, vertices.kSubsets(2)).get
+
+  def edgePreimage[A: Ordering](
+      source: Graph[A],
+      mapping: Function.Function[A, A],
+      edge: FiniteSet.Set[A]
+  ): FiniteSet.Set[FiniteSet.Set[A]] =
+    source.edges.filter { sourceEdge =>
+      val image = sourceEdge.toList.foldLeft(FiniteSet.empty[A]) { (acc, vertex) =>
+        mapping(vertex) match
+          case Some(found) => acc.insert(found)
+          case None        => acc
+      }
+      image.equal(edge)
+    }
