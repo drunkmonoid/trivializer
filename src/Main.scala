@@ -39,6 +39,11 @@ package trivializer
       Relation.ofPairs(pairs.foldLeft(FiniteSet.empty[(Int, Int)])((acc, pair) => acc.insert(pair)))
     ).get
 
+  def funOf[A: Ordering, B: Ordering](pairs: (A, B)*): Function.Function[A, B] =
+    Function.tryOfRelation(
+      Relation.ofPairs(pairs.foldLeft(FiniteSet.empty[(A, B)])((acc, pair) => acc.insert(pair)))
+    ).get
+
   val results = List(
     check("stored elements", elements == List(0, 1, 2)),
     check("membership", stored.contains(1) && !stored.contains(3)),
@@ -1979,6 +1984,395 @@ package trivializer
           && collapses
           && Enumeration.count(fromStar) == fromStar.toList.length
           && Graph.homomorphisms(path, star).contains(into)
+      }
+    ),
+    check(
+      "product-edges", {
+        val two = FiniteSet.empty[Int].insert(0).insert(1)
+        val edgeGraph = graphOn(two, edge(0, 1))
+        val square = Graph.product(edgeGraph, edgeGraph)
+        val diagonals = FiniteSet
+          .empty[FiniteSet.Set[(Int, Int)]]
+          .insert(FiniteSet.empty[(Int, Int)].insert((0, 0)).insert((1, 1)))
+          .insert(FiniteSet.empty[(Int, Int)].insert((0, 1)).insert((1, 0)))
+        square.vertices.equal(FiniteSet.product(two, two)) && square.edges.equal(diagonals)
+      }
+    ),
+    check(
+      "product-shared", {
+        val two = FiniteSet.empty[Int].insert(0).insert(1)
+        val square = Graph.product(graphOn(two, edge(0, 1)), graphOn(two, edge(0, 1)))
+        val shared = FiniteSet.empty[(Int, Int)].insert((0, 0)).insert((1, 0))
+        square.vertices.contains((0, 0)) && square.vertices.contains((1, 0)) && !square.edges.contains(shared)
+      }
+    ),
+    check(
+      "product-projects", {
+        val two = FiniteSet.empty[Int].insert(0).insert(1)
+        val square = Graph.product(graphOn(two, edge(0, 1)), graphOn(two, edge(0, 1)))
+        square.edges.toList.forall { productEdge =>
+          val left = productEdge.toList.foldLeft(FiniteSet.empty[Int])((acc, vertex) => acc.insert(vertex._1))
+          val right = productEdge.toList.foldLeft(FiniteSet.empty[Int])((acc, vertex) => acc.insert(vertex._2))
+          left.equal(edge(0, 1)) && right.equal(edge(0, 1))
+        }
+      }
+    ),
+    check(
+      "product-left", {
+        val two = FiniteSet.empty[Int].insert(0).insert(1)
+        val edgeGraph = graphOn(two, edge(0, 1))
+        val square = Graph.product(edgeGraph, edgeGraph)
+        val left = Graph.leftProjection(square)
+        Graph.tryHomomorphism(left, square, edgeGraph).isDefined
+          && left((0, 0)).contains(0)
+          && left((0, 1)).contains(0)
+      }
+    ),
+    check(
+      "product-right", {
+        val two = FiniteSet.empty[Int].insert(0).insert(1)
+        val edgeGraph = graphOn(two, edge(0, 1))
+        val square = Graph.product(edgeGraph, edgeGraph)
+        val left = Graph.leftProjection(square)
+        val right = Graph.rightProjection(square)
+        Graph.tryHomomorphism(right, square, edgeGraph).isDefined
+          && !FiniteSet.singleton(left).equal(FiniteSet.singleton(right))
+      }
+    ),
+    check(
+      "product-image", {
+        val two = FiniteSet.empty[Int].insert(0).insert(1)
+        val edgeGraph = graphOn(two, edge(0, 1))
+        val square = Graph.product(edgeGraph, edgeGraph)
+        val leftImage = Graph.image(Graph.leftProjection(square), square, edgeGraph).get
+        val rightImage = Graph.image(Graph.rightProjection(square), square, edgeGraph).get
+        leftImage.vertices.equal(edgeGraph.vertices)
+          && leftImage.edges.equal(edgeGraph.edges)
+          && rightImage.vertices.equal(edgeGraph.vertices)
+          && rightImage.edges.equal(edgeGraph.edges)
+      }
+    ),
+    check(
+      "product-nonedge", {
+        val two = FiniteSet.empty[Int].insert(0).insert(1)
+        val edgeGraph = graphOn(two, edge(0, 1))
+        val square = Graph.product(edgeGraph, edgeGraph)
+        val shared = FiniteSet.empty[(Int, Int)].insert((0, 0)).insert((1, 0))
+        val left = Graph.leftProjection(square)
+        val images = shared.toList.foldLeft(FiniteSet.empty[Int])((acc, vertex) => acc.insert(left(vertex).get))
+        !square.edges.contains(shared) && images.equal(edge(0, 1)) && edgeGraph.edges.contains(images)
+      }
+    ),
+    check(
+      "product-swap", {
+        val two = FiniteSet.empty[Int].insert(0).insert(1)
+        val square = Graph.product(graphOn(two, edge(0, 1)), graphOn(two, edge(0, 1)))
+        val swap = funOf(((0, 0), (0, 0)), ((0, 1), (1, 0)), ((1, 0), (0, 1)), ((1, 1), (1, 1)))
+        Graph.automorphisms(square).contains(swap)
+          && !FiniteSet.singleton(swap).equal(FiniteSet.singleton(Function.identity(square.vertices)))
+      }
+    ),
+    check(
+      "product-unit", {
+        val two = FiniteSet.empty[Int].insert(0).insert(1)
+        val edgeGraph = graphOn(two, edge(0, 1))
+        val point = graphOn(FiniteSet.singleton(0))
+        val prod = Graph.product(edgeGraph, point)
+        prod.vertices.equal(FiniteSet.empty[(Int, Int)].insert((0, 0)).insert((1, 0)))
+          && prod.edges.toList.isEmpty
+          && edgeGraph.edges.toList.nonEmpty
+      }
+    ),
+    check(
+      "product-edgeless", {
+        val two = FiniteSet.empty[Int].insert(0).insert(1)
+        val edgeGraph = graphOn(two, edge(0, 1))
+        val prod = Graph.product(edgeGraph, graphOn(two))
+        val family = Graph.homomorphisms(edgeGraph, prod)
+        prod.vertices.equal(FiniteSet.product(two, two))
+          && prod.edges.toList.isEmpty
+          && family.toList.isEmpty
+          && Enumeration.count(family) == family.toList.length
+      }
+    ),
+    check(
+      "product-components", {
+        val two = FiniteSet.empty[Int].insert(0).insert(1)
+        val edgeGraph = graphOn(two, edge(0, 1))
+        val square = Graph.product(edgeGraph, edgeGraph)
+        val blocks = FiniteSet
+          .empty[FiniteSet.Set[(Int, Int)]]
+          .insert(FiniteSet.empty[(Int, Int)].insert((0, 0)).insert((1, 1)))
+          .insert(FiniteSet.empty[(Int, Int)].insert((0, 1)).insert((1, 0)))
+        edgeGraph.isConnected && !square.isTree && Graph.components(square).blocks.equal(blocks)
+      }
+    ),
+    check(
+      "product-neighbors", {
+        val two = FiniteSet.empty[Int].insert(0).insert(1)
+        val edgeGraph = graphOn(two, edge(0, 1))
+        val square = Graph.product(edgeGraph, edgeGraph)
+        val neighbors = FiniteSet.product(edgeGraph.neighbors(0).get, edgeGraph.neighbors(0).get)
+        square.neighbors((0, 0)).get.equal(neighbors)
+      }
+    ),
+    check(
+      "product-walk", {
+        val two = FiniteSet.empty[Int].insert(0).insert(1)
+        val edgeGraph = graphOn(two, edge(0, 1))
+        val square = Graph.product(edgeGraph, edgeGraph)
+        val left = Graph.leftProjection(square)
+        val right = Graph.rightProjection(square)
+        val walk = List((0, 0), (1, 1)).foldRight(Sequence.empty[(Int, Int)])(Sequence.cons)
+        square.tryWalk(walk) match
+          case Some(storedWalk) =>
+            val leftSteps = storedWalk.toList.foldRight(Sequence.empty[Int])((vertex, acc) => Sequence.cons(left(vertex).get, acc))
+            val rightSteps = storedWalk.toList.foldRight(Sequence.empty[Int])((vertex, acc) => Sequence.cons(right(vertex).get, acc))
+            edgeGraph.tryWalk(leftSteps).isDefined && edgeGraph.tryWalk(rightSteps).isDefined
+          case None => false
+      }
+    ),
+    check(
+      "product-complement", {
+        val two = FiniteSet.empty[Int].insert(0).insert(1)
+        val edgeGraph = graphOn(two, edge(0, 1))
+        val square = Graph.product(edgeGraph, edgeGraph)
+        val complement = Graph.complement(square)
+        val factors = Graph.product(Graph.complement(edgeGraph), Graph.complement(edgeGraph))
+        complement.edges.equal(square.vertices.kSubsets(2).difference(square.edges))
+          && factors.edges.toList.isEmpty
+          && !complement.edges.equal(factors.edges)
+      }
+    ),
+    check(
+      "product-relabel", {
+        val two = FiniteSet.empty[Int].insert(0).insert(1)
+        val edgeGraph = graphOn(two, edge(0, 1))
+        val square = Graph.product(edgeGraph, edgeGraph)
+        val moved = Graph.relabel(edgeGraph, mapOf((0, 2), (1, 3))).get
+        val byProduct = Graph.product(moved, edgeGraph)
+        val carry = funOf(((0, 0), (2, 0)), ((0, 1), (2, 1)), ((1, 0), (3, 0)), ((1, 1), (3, 1)))
+        val byRelabel = Graph.relabel(square, carry).get
+        byProduct.vertices.equal(byRelabel.vertices) && byProduct.edges.equal(byRelabel.edges)
+      }
+    ),
+    check(
+      "product-order", {
+        val two = FiniteSet.empty[Int].insert(0).insert(1)
+        val edgeGraph = graphOn(two, edge(0, 1))
+        val path = graphOn(stored, edge(0, 1), edge(1, 2))
+        val edgePath = Graph.product(edgeGraph, path)
+        val pathEdge = Graph.product(path, edgeGraph)
+        def swapped(vertices: FiniteSet.Set[(Int, Int)]): Function.Function[(Int, Int), (Int, Int)] =
+          val pairs = vertices.toList.foldLeft(FiniteSet.empty[((Int, Int), (Int, Int))]) { (acc, vertex) =>
+            acc.insert((vertex, (vertex._2, vertex._1)))
+          }
+          Function.tryOfRelation(Relation.ofPairs(pairs)).get
+        Graph.tryHomomorphism(swapped(edgePath.vertices), edgePath, pathEdge).isDefined
+          && Graph.tryHomomorphism(swapped(pathEdge.vertices), pathEdge, edgePath).isDefined
+      }
+    ),
+    check(
+      "product-associate", {
+        val two = FiniteSet.empty[Int].insert(0).insert(1)
+        val edgeGraph = graphOn(two, edge(0, 1))
+        val square = Graph.product(edgeGraph, edgeGraph)
+        val leftAssoc = Graph.product(square, edgeGraph)
+        val rightAssoc = Graph.product(edgeGraph, square)
+        val forward = funOf(
+          leftAssoc.vertices.toList.map { vertex =>
+            val nested = vertex._1
+            val third = vertex._2
+            (vertex, (nested._1, (nested._2, third)))
+          }*
+        )
+        val backward = funOf(
+          rightAssoc.vertices.toList.map { vertex =>
+            val nested = vertex._2
+            (vertex, ((vertex._1, nested._1), nested._2))
+          }*
+        )
+        Graph.tryHomomorphism(forward, leftAssoc, rightAssoc).isDefined
+          && Graph.tryHomomorphism(backward, rightAssoc, leftAssoc).isDefined
+      }
+    ),
+    check(
+      "product-pair", {
+        val two = FiniteSet.empty[Int].insert(0).insert(1)
+        val edgeGraph = graphOn(two, edge(0, 1))
+        val square = Graph.product(edgeGraph, edgeGraph)
+        val paired = Graph.pair(Function.identity(two), Function.identity(two)).get
+        paired(0).contains((0, 0))
+          && paired(1).contains((1, 1))
+          && Graph.tryHomomorphism(paired, edgeGraph, square).isDefined
+      }
+    ),
+    check(
+      "product-other", {
+        val two = FiniteSet.empty[Int].insert(0).insert(1)
+        val edgeGraph = graphOn(two, edge(0, 1))
+        val square = Graph.product(edgeGraph, edgeGraph)
+        val swap = mapOf((0, 1), (1, 0))
+        val paired = Graph.pair(Function.identity(two), swap).get
+        paired(0).contains((0, 1))
+          && paired(1).contains((1, 0))
+          && Graph.tryHomomorphism(paired, edgeGraph, square).isDefined
+      }
+    ),
+    check(
+      "product-recover", {
+        val two = FiniteSet.empty[Int].insert(0).insert(1)
+        val edgeGraph = graphOn(two, edge(0, 1))
+        val square = Graph.product(edgeGraph, edgeGraph)
+        val swap = mapOf((0, 1), (1, 0))
+        val paired = Graph.pair(Function.identity(two), swap).get
+        val left = Graph.leftProjection(square).compose(paired).get
+        val right = Graph.rightProjection(square).compose(paired).get
+        FiniteSet.singleton(left).equal(FiniteSet.singleton(Function.identity(two)))
+          && FiniteSet.singleton(right).equal(FiniteSet.singleton(swap))
+      }
+    ),
+    check(
+      "product-all", {
+        val two = FiniteSet.empty[Int].insert(0).insert(1)
+        val edgeGraph = graphOn(two, edge(0, 1))
+        val square = Graph.product(edgeGraph, edgeGraph)
+        val homs = Graph.homomorphisms(edgeGraph, edgeGraph)
+        val into = Graph.homomorphisms(edgeGraph, square)
+        val pairs = FiniteSet.product(homs, homs)
+        val correspondence = pairs.toList.foldLeft(
+          FiniteSet.empty[
+            (
+              (Function.Function[Int, Int], Function.Function[Int, Int]),
+              Function.Function[Int, (Int, Int)]
+            )
+          ]
+        ) { (acc, pair) =>
+          acc.insert((pair, Graph.pair(pair._1, pair._2).get))
+        }
+        val mapping = Function.tryOfRelation(Relation.ofPairs(correspondence)).get
+        mapping.isBijective(pairs, into) && Enumeration.count(into) == into.toList.length
+      }
+    ),
+    check(
+      "product-collapse", {
+        val two = FiniteSet.empty[Int].insert(0).insert(1)
+        val edgeGraph = graphOn(two, edge(0, 1))
+        val square = Graph.product(edgeGraph, edgeGraph)
+        val paired = Graph.pair(mapOf((0, 0), (1, 0)), Function.identity(two)).get
+        Graph.tryHomomorphism(paired, edgeGraph, square).isEmpty
+      }
+    ),
+    check(
+      "product-both", {
+        val two = FiniteSet.empty[Int].insert(0).insert(1)
+        val square = Graph.product(graphOn(two, edge(0, 1)), graphOn(two, edge(0, 1)))
+        val swap = funOf(((0, 0), (0, 0)), ((0, 1), (1, 0)), ((1, 0), (0, 1)), ((1, 1), (1, 1)))
+        val both = funOf(((0, 0), (1, 1)), ((1, 1), (0, 0)), ((0, 1), (1, 0)), ((1, 0), (0, 1)))
+        Graph.automorphisms(square).contains(both) && !FiniteSet.singleton(both).equal(FiniteSet.singleton(swap))
+      }
+    ),
+    check(
+      "product-path", {
+        val two = FiniteSet.empty[Int].insert(0).insert(1)
+        val edgeGraph = graphOn(two, edge(0, 1))
+        val path = graphOn(stored, edge(0, 1), edge(1, 2))
+        val square = Graph.product(edgeGraph, edgeGraph)
+        val colorings = FiniteSet
+          .empty[Function.Function[Int, Int]]
+          .insert(mapOf((0, 0), (1, 1), (2, 0)))
+          .insert(mapOf((0, 1), (1, 0), (2, 1)))
+        val paired = FiniteSet.product(colorings, colorings).toList.foldLeft(
+          FiniteSet.empty[Function.Function[Int, (Int, Int)]]
+        ) { (acc, pair) =>
+          acc.insert(Graph.pair(pair._1, pair._2).get)
+        }
+        Graph.homomorphisms(path, edgeGraph).equal(colorings)
+          && paired.equal(Graph.homomorphisms(path, square))
+          && Enumeration.count(paired) == paired.toList.length
+      }
+    ),
+    check(
+      "product-triangle", {
+        val two = FiniteSet.empty[Int].insert(0).insert(1)
+        val square = Graph.product(graphOn(two, edge(0, 1)), graphOn(two, edge(0, 1)))
+        val family = Graph.homomorphisms(Graph.complete(stored), square)
+        family.toList.isEmpty && Enumeration.count(family) == family.toList.length
+      }
+    ),
+    check(
+      "product-cycle", {
+        val two = FiniteSet.empty[Int].insert(0).insert(1)
+        val cycle = Graph.product(Graph.complete(stored), graphOn(two, edge(0, 1)))
+        val walk = List((0, 0), (1, 1), (2, 0), (0, 1), (1, 0), (2, 1), (0, 0))
+          .foldRight(Sequence.empty[(Int, Int)])(Sequence.cons)
+        cycle.tryWalk(walk) match
+          case Some(storedWalk) =>
+            val letters = storedWalk.toList
+            val seen = letters.foldLeft(FiniteSet.empty[(Int, Int)])((acc, vertex) => acc.insert(vertex))
+            val steps = letters.zip(letters.tail).foldLeft(FiniteSet.empty[FiniteSet.Set[(Int, Int)]]) { (acc, step) =>
+              acc.insert(FiniteSet.empty[(Int, Int)].insert(step._1).insert(step._2))
+            }
+            seen.equal(cycle.vertices) && steps.equal(cycle.edges) && cycle.isConnected && !cycle.isTree
+          case None => false
+      }
+    ),
+    check(
+      "product-induced", {
+        val two = FiniteSet.empty[Int].insert(0).insert(1)
+        val square = Graph.product(graphOn(two, edge(0, 1)), graphOn(two, edge(0, 1)))
+        val diagonal = FiniteSet.empty[(Int, Int)].insert((0, 0)).insert((1, 1))
+        val shared = FiniteSet.empty[(Int, Int)].insert((0, 0)).insert((1, 0))
+        val onEdge = Graph.induced(square, diagonal).get
+        val onMiss = Graph.induced(square, shared).get
+        onEdge.edges.equal(FiniteSet.singleton(diagonal)) && onMiss.edges.toList.isEmpty
+      }
+    ),
+    check(
+      "product-degree", {
+        val two = FiniteSet.empty[Int].insert(0).insert(1)
+        val square = Graph.product(graphOn(two, edge(0, 1)), graphOn(two, edge(0, 1)))
+        square.vertices.toList.forall(vertex => square.degree(vertex).contains(1))
+      }
+    ),
+    check(
+      "product-retract", {
+        val two = FiniteSet.empty[Int].insert(0).insert(1)
+        val square = Graph.product(graphOn(two, edge(0, 1)), graphOn(two, edge(0, 1)))
+        val fold = funOf(((0, 0), (0, 0)), ((1, 1), (1, 1)), ((0, 1), (0, 0)), ((1, 0), (1, 1)))
+        Graph.isRetraction(fold, square) && !Graph.automorphisms(square).contains(fold)
+      }
+    ),
+    check(
+      "product-preimage", {
+        val two = FiniteSet.empty[Int].insert(0).insert(1)
+        val edgeGraph = graphOn(two, edge(0, 1))
+        val square = Graph.product(edgeGraph, edgeGraph)
+        Graph.edgePreimage(square, Graph.leftProjection(square), edge(0, 1)).equal(square.edges)
+      }
+    ),
+    check(
+      "product-empty-map", {
+        val two = FiniteSet.empty[Int].insert(0).insert(1)
+        val edgeGraph = graphOn(two, edge(0, 1))
+        val prod = Graph.product(edgeGraph, graphOn(two))
+        val family = Graph.homomorphisms(prod, edgeGraph)
+        family.equal(Enumeration.functions(prod.vertices, two))
+          && Enumeration.count(family) == family.toList.length
+      }
+    ),
+    check(
+      "product-candidates", {
+        val two = FiniteSet.empty[Int].insert(0).insert(1)
+        val path = graphOn(stored, edge(0, 1), edge(1, 2))
+        val point = graphOn(FiniteSet.singleton(0))
+        val none = Graph.tryOf(FiniteSet.empty[Int], FiniteSet.empty[FiniteSet.Set[Int]]).get
+        val edgeGraph = graphOn(two, edge(0, 1))
+        def bothSingletons[A, B](left: FiniteSet.Set[A], right: FiniteSet.Set[B]): Boolean =
+          left.cardinality == 1 && right.cardinality == 1
+        !bothSingletons(Graph.homomorphisms(path, point), Graph.homomorphisms(point, point))
+          && !bothSingletons(Graph.homomorphisms(path, none), Graph.homomorphisms(point, none))
+          && !bothSingletons(Graph.homomorphisms(path, edgeGraph), Graph.homomorphisms(point, edgeGraph))
       }
     )
   )

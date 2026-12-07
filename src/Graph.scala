@@ -393,45 +393,60 @@ object Graph:
           case None       => acc
       }
 
-  def tryHomomorphism[A: Ordering](
-      mapping: Function.Function[A, A],
-      source: Graph[A],
-      target: Graph[A]
-  ): Option[Function.Function[A, A]] =
-    def imageOf(set: FiniteSet.Set[A]): Option[FiniteSet.Set[A]] =
-      set.toList.foldLeft(Option(FiniteSet.empty[A])) { (acc, vertex) =>
-        acc match
-          case None => None
-          case Some(images) =>
-            mapping(vertex) match
-              case Some(image) => Some(images.insert(image))
-              case None        => None
-      }
+  private def imageSet[A: Ordering, B: Ordering](
+      mapping: Function.Function[A, B],
+      set: FiniteSet.Set[A]
+  ): Option[FiniteSet.Set[B]] =
+    set.toList.foldLeft(Option(FiniteSet.empty[B])) { (acc, vertex) =>
+      acc match
+        case None => None
+        case Some(images) =>
+          mapping(vertex) match
+            case Some(image) => Some(images.insert(image))
+            case None        => None
+    }
 
-    val verticesLand = imageOf(source.vertices) match
+  def tryHomomorphism[A: Ordering, B: Ordering](
+      mapping: Function.Function[A, B],
+      source: Graph[A],
+      target: Graph[B]
+  ): Option[Function.Function[A, B]] =
+    val verticesLand = imageSet(mapping, source.vertices) match
       case Some(images) => images.isSubset(target.vertices)
       case None         => false
     val edgesLand = source.edges.toList.forall { edge =>
-      imageOf(edge) match
+      imageSet(mapping, edge) match
         case Some(image) => image.cardinality == 2 && target.edges.contains(image)
         case None        => false
     }
     if verticesLand && edgesLand then Some(mapping) else None
 
-  def homomorphisms[A: Ordering](
+  def homomorphisms[A: Ordering, B: Ordering](
       source: Graph[A],
-      target: Graph[A]
-  ): FiniteSet.Set[Function.Function[A, A]] =
+      target: Graph[B]
+  ): FiniteSet.Set[Function.Function[A, B]] =
     Enumeration.functions(source.vertices, target.vertices).filter { mapping =>
       tryHomomorphism(mapping, source, target).isDefined
     }
 
-  def image[A: Ordering](
-      mapping: Function.Function[A, A],
+  def image[A: Ordering, B: Ordering](
+      mapping: Function.Function[A, B],
       source: Graph[A],
-      target: Graph[A]
-  ): Option[Graph[A]] =
-    tryHomomorphism(mapping, source, target).flatMap(accepted => relabel(source, accepted))
+      target: Graph[B]
+  ): Option[Graph[B]] =
+    tryHomomorphism(mapping, source, target).flatMap { accepted =>
+      imageSet(accepted, source.vertices).flatMap { vertices =>
+        val edges = source.edges.toList.foldLeft(Option(FiniteSet.empty[FiniteSet.Set[B]])) { (acc, edge) =>
+          acc match
+            case None => None
+            case Some(built) =>
+              imageSet(accepted, edge) match
+                case Some(image) => Some(built.insert(image))
+                case None        => None
+        }
+        edges.flatMap(built => tryOf(vertices, built))
+      }
+    }
 
   def endomorphisms[A: Ordering](graph: Graph[A]): FiniteSet.Set[Function.Function[A, A]] =
     homomorphisms(graph, graph)
@@ -448,16 +463,52 @@ object Graph:
   def complete[A: Ordering](vertices: FiniteSet.Set[A]): Graph[A] =
     tryOf(vertices, vertices.kSubsets(2)).get
 
-  def edgePreimage[A: Ordering](
+  def edgePreimage[A: Ordering, B: Ordering](
       source: Graph[A],
-      mapping: Function.Function[A, A],
-      edge: FiniteSet.Set[A]
+      mapping: Function.Function[A, B],
+      edge: FiniteSet.Set[B]
   ): FiniteSet.Set[FiniteSet.Set[A]] =
     source.edges.filter { sourceEdge =>
-      val image = sourceEdge.toList.foldLeft(FiniteSet.empty[A]) { (acc, vertex) =>
-        mapping(vertex) match
-          case Some(found) => acc.insert(found)
-          case None        => acc
-      }
-      image.equal(edge)
+      imageSet(mapping, sourceEdge) match
+        case Some(image) => image.equal(edge)
+        case None        => false
     }
+
+  def product[A: Ordering, B: Ordering](left: Graph[A], right: Graph[B]): Graph[(A, B)] =
+    val vertices = FiniteSet.product(left.vertices, right.vertices)
+    val edges = vertices.kSubsets(2).filter { candidate =>
+      val ends = candidate.toList
+      val leftEdge = FiniteSet.empty[A].insert(FiniteSet.fst(ends.head)).insert(FiniteSet.fst(ends.tail.head))
+      val rightEdge = FiniteSet.empty[B].insert(FiniteSet.snd(ends.head)).insert(FiniteSet.snd(ends.tail.head))
+      leftEdge.cardinality == 2 && rightEdge.cardinality == 2
+        && left.edges.contains(leftEdge)
+        && right.edges.contains(rightEdge)
+    }
+    tryOf(vertices, edges).get
+
+  def leftProjection[A: Ordering, B: Ordering](graph: Graph[(A, B)]): Function.Function[(A, B), A] =
+    val pairs = graph.vertices.toList.foldLeft(FiniteSet.empty[((A, B), A)]) { (acc, vertex) =>
+      acc.insert((vertex, FiniteSet.fst(vertex)))
+    }
+    Function.tryOfRelation(Relation.ofPairs(pairs)).get
+
+  def rightProjection[A: Ordering, B: Ordering](graph: Graph[(A, B)]): Function.Function[(A, B), B] =
+    val pairs = graph.vertices.toList.foldLeft(FiniteSet.empty[((A, B), B)]) { (acc, vertex) =>
+      acc.insert((vertex, FiniteSet.snd(vertex)))
+    }
+    Function.tryOfRelation(Relation.ofPairs(pairs)).get
+
+  def pair[A: Ordering, B: Ordering, C: Ordering](
+      left: Function.Function[A, B],
+      right: Function.Function[A, C]
+  ): Option[Function.Function[A, (B, C)]] =
+    val built = Relation.pairs(Function.relation(left)).toList.foldLeft(Option(FiniteSet.empty[(A, (B, C))])) {
+      (acc, couple) =>
+        acc match
+          case None => None
+          case Some(pairs) =>
+            right(couple._1) match
+              case Some(image) => Some(pairs.insert((couple._1, (couple._2, image))))
+              case None        => None
+    }
+    built.flatMap(pairs => Function.tryOfRelation(Relation.ofPairs(pairs)))

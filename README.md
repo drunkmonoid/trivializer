@@ -61,6 +61,15 @@ Read these next:
 3. `complete` stores every 2-subset as an edge. The path has two homomorphisms into the complete graph on two vertices, and none into one vertex. The triangle has none into that edge, and its homomorphisms to itself are the bijections. Every map out of an empty graph is a homomorphism. None run from the path into an empty graph.
 4. The identity of the path does not land in the complement. Both edges of a folded path land on one edge. The image of a walk is a walk. Neighbors map into neighbors. On four vertices every homomorphism from the star to the path identifies two leaves, and the path does map into the star.
 
+The product of two graphs has one vertex for each pair of vertices. Two pairs form an edge when both components are edges. A homomorphism may land in a graph on a different vertex set.
+
+Read these next:
+
+1. `product` of the edge `{0,1}` with itself has the two diagonals `{(0,0),(1,1)}` and `{(0,1),(1,0)}`. Two pairs that share a component are not an edge. The complement of the product is not the product of the complements. Relabeling a factor commutes with the product.
+2. `leftProjection` and `rightProjection` are homomorphisms onto the factors, and they are different maps. A non-edge of the product can project to an edge. Swapping coordinates is an automorphism. Applying a factor swap on both coordinates is another one.
+3. `pair` sends a vertex to the pair of its images. The four pairings of the homomorphisms from the edge to itself are exactly the homomorphisms into the product. A collapsed map does not pair. The four pairings of the path's two colorings are exactly the homomorphisms from the path. The triangle has none.
+4. The product of two edges has two components and is not a tree. Every vertex has degree 1, and one diagonal is a retract. The product with one vertex is edgeless. The product of the triangle with the edge is a six-cycle: one walk meets every vertex and its steps are all the edges. The one-vertex graph, the empty graph, and the edge each fail to receive exactly one homomorphism from both the path and the one-vertex graph.
+
 ## Run
 
 This project targets Scala 3.9. Install [Scala CLI](https://scala-cli.virtuslab.org/), then from this directory:
@@ -73,7 +82,7 @@ Exit code 0 means every invariant above holds. Exit code 1 means one of them doe
 
 ## Next
 
-The categorical product of two graphs. The vertices are pairs. Two pairs form an edge when both components are edges. The two projections are homomorphisms, and a pair of homomorphisms into the factors is a homomorphism into the product.
+The coproduct of two graphs. The vertices are a tagged sum. An edge lies entirely on one side. The two inclusions are homomorphisms, and a pair of homomorphisms out of the factors is a homomorphism out of the coproduct.
 
 ## License
 
